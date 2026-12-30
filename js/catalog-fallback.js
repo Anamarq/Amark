@@ -1,21 +1,6 @@
 // Generado por tools/sync.mjs. No editar a mano.
 window.AMARK_FALLBACK = [
   {
-    "id": "rebote",
-    "title": "Rebote",
-    "description": "Mantén la bola en juego. Cada golpe la acelera un poco.",
-    "category": "juego",
-    "file": "apps/rebote.html",
-    "tags": [
-      "arcade",
-      "canvas",
-      "táctil"
-    ],
-    "featured": true,
-    "addedAt": "2026-12-26",
-    "controlsHint": "Ratón o dedo: mover la pala\nFlechas ← →: mover con teclado\nClic, toque o espacio: sacar"
-  },
-  {
     "id": "enjambre",
     "title": "Enjambre gravitatorio",
     "description": "Cientos de partículas que orbitan el punto que tú elijas.",
@@ -36,6 +21,7 @@ window.AMARK_FALLBACK = [
     "description": "La arena de una placa vibrante dibuja figuras geométricas.",
     "category": "simulacion",
     "file": "apps/chladni.html",
+    "cover": "assets/covers/chladni.png",
     "tags": [
       "física",
       "sonido",
@@ -51,6 +37,7 @@ window.AMARK_FALLBACK = [
     "description": "Bolas de colores compiten en una pista con obstáculos que se rompen según su color.",
     "category": "simulacion",
     "file": "apps/carreras-bolas.html",
+    "cover": "assets/covers/bolas.png",
     "tags": [
       "carreras",
       "física",
@@ -65,6 +52,7 @@ window.AMARK_FALLBACK = [
     "description": "Arcade de encestar con 20 niveles de dificultad creciente.",
     "category": "juego",
     "file": "apps/pulse-dunk.html",
+    "cover": "assets/covers/pulse-dunk.png",
     "tags": [
       "arcade",
       "niveles",
@@ -79,6 +67,7 @@ window.AMARK_FALLBACK = [
     "description": "Rompebloques con mecánicas roguelike y estética neón.",
     "category": "juego",
     "file": "apps/neon-breaker.html",
+    "cover": "assets/covers/neon-breaker.png",
     "tags": [
       "arkanoid",
       "roguelike",
