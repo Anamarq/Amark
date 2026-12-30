@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rebote</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14100a; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: none; }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Juego de pala y bola"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let w, h, paddle, ball, score = 0, best = 0, playing = false;
+const keys = new Set();
+
+// localStorage puede no existir (pieza aislada): siempre con try/catch
+try { best = Number(localStorage.getItem('rebote:best')) || 0; } catch {}
+
+function resize() {
+  const dpr = devicePixelRatio || 1;
+  w = innerWidth; h = innerHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const pw = Math.max(80, w * 0.18);
+  paddle = { x: (w - pw) / 2, y: h - 36, w: pw, h: 12 };
+  reset();
+}
+
+function reset() {
+  playing = false; score = 0;
+  ball = { x: w / 2, y: h - 46, vx: 0, vy: 0, r: 8 };
+}
+
+function serve() {
+  if (playing) return;
+  playing = true; score = 0;
+  const speed = Math.min(h * 0.75, 520);
+  ball.vx = speed * (Math.random() - 0.5);
+  ball.vy = -speed;
+}
+
+const clampPaddle = (x) => Math.max(0, Math.min(w - paddle.w, x));
+canvas.addEventListener('pointermove', (e) => paddle.x = clampPaddle(e.clientX - paddle.w / 2));
+canvas.addEventListener('pointerdown', (e) => { paddle.x = clampPaddle(e.clientX - paddle.w / 2); serve(); });
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); serve(); }
+  keys.add(e.key);
+});
+addEventListener('keyup', (e) => keys.delete(e.key));
+addEventListener('blur', () => keys.clear());
+addEventListener('resize', resize);
+
+function update(dt) {
+  const dir = keys.has('ArrowRight') - keys.has('ArrowLeft');
+  paddle.x = clampPaddle(paddle.x + dir * w * 0.9 * dt);
+  if (!playing) { ball.x = paddle.x + paddle.w / 2; return; }
+
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
+  if (ball.x > w - ball.r) { ball.x = w - ball.r; ball.vx = -Math.abs(ball.vx); }
+  if (ball.y < ball.r) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
+
+  const hit = ball.vy > 0 && ball.y + ball.r >= paddle.y && ball.y < paddle.y + paddle.h &&
+              ball.x > paddle.x - ball.r && ball.x < paddle.x + paddle.w + ball.r;
+  if (hit) {
+    // El punto de impacto decide el ángulo
+    const offset = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+    ball.vy = -Math.abs(ball.vy) * 1.04;
+    ball.vx = offset * Math.abs(ball.vy);
+    ball.y = paddle.y - ball.r;
+    score++;
+    if (score > best) { best = score; try { localStorage.setItem('rebote:best', best); } catch {} }
+  }
+  if (ball.y > h + ball.r) reset();
+}
+
+function draw() {
+  ctx.fillStyle = '#14100a'; ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffb224';
+  ctx.font = '700 72px system-ui';
+  ctx.fillText(score, w / 2, h * 0.3);
+  ctx.font = '16px system-ui';
+  ctx.fillStyle = '#cbbd9f';
+  ctx.fillText('Récord: ' + best, w / 2, h * 0.3 + 32);
+  if (!playing) ctx.fillText('Toca o pulsa espacio para sacar', w / 2, h * 0.55);
+  ctx.fillStyle = '#ffb224';
+  ctx.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+  ctx.fillStyle = '#fff6e5';
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.03);
+  last = now;
+  update(dt); draw();
+  requestAnimationFrame(loop);
+}
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

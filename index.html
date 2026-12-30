@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Amark · archivo interactivo</title>
+  <meta name="description" content="Juegos, simulaciones, utilidades y experimentos en HTML, listos para ejecutar.">
+  <meta name="theme-color" content="#101226">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ffb224'/%3E%3Cpath d='M7 25 16 6l9 19h-5l-4-9-4 9z' fill='%23101226'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/amark.css">
+</head>
+<body>
+
+  <!-- ====== Hub ====== -->
+  <div id="hub">
+    <header class="topbar">
+      <a class="logo" href="#" aria-label="Amark, inicio">Amark</a>
+      <p class="count" id="count" aria-live="polite"></p>
+      <label class="search">
+        <span class="sr-only">Buscar piezas</span>
+        <input id="search" type="search" placeholder="Buscar por título, texto o etiqueta" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+    </header>
+
+    <main>
+      <div class="notice" id="notice" role="status" hidden></div>
+
+      <nav class="filters" aria-label="Filtros">
+        <div class="filter-row" id="categories"></div>
+        <details class="tag-filter">
+          <summary>Etiquetas <span id="tag-count"></span></summary>
+          <div class="filter-row" id="tags"></div>
+        </details>
+      </nav>
+
+      <ul class="grid" id="grid"></ul>
+
+      <div class="empty" id="empty" hidden>
+        <h2 id="empty-title"></h2>
+        <p id="empty-text"></p>
+        <button type="button" class="btn" id="empty-reset">Quitar filtros</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====== Visor ====== -->
+  <section class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title" hidden>
+    <div class="viewer-bar">
+      <button type="button" class="btn" id="v-back" title="Volver al archivo (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Volver</span>
+      </button>
+      <h2 id="viewer-title" tabindex="-1"></h2>
+      <div class="viewer-actions">
+        <button type="button" class="btn icon" id="v-fav" aria-label="Favorita" title="Favorita">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="star" d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8z"/></svg>
+        </button>
+        <button type="button" class="btn icon" id="v-notes" aria-label="Notas y controles" title="Notas y controles" aria-expanded="false" aria-controls="notes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8.5 9h7M8.5 13h7M8.5 17h4"/></svg>
+        </button>
+        <button type="button" class="btn icon" id="v-reload" aria-label="Recargar pieza" title="Recargar pieza">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 1 0 1 6M20 3v6h-6"/></svg>
+        </button>
+        <button type="button" class="btn icon" id="v-full" aria-label="Pantalla completa" title="Pantalla completa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+        </button>
+        <a class="btn icon" id="v-tab" target="_blank" rel="noopener" aria-label="Abrir en pestaña nueva" title="Abrir en pestaña nueva">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>
+        </a>
+      </div>
+    </div>
+    <div class="viewer-body">
+      <div class="stage" id="stage"></div>
+      <aside class="notes" id="notes" hidden>
+        <h3>Controles</h3>
+        <p id="n-controls"></p>
+        <h3>Notas</h3>
+        <p id="n-desc"></p>
+        <p class="meta" id="n-meta"></p>
+      </aside>
+    </div>
+  </section>
+
+  <noscript><p class="notice">Amark necesita JavaScript para mostrar el catálogo.</p></noscript>
+
+  <!-- Scripts clásicos (no módulos ES) para que funcionen también con file:// -->
+  <script src="js/catalog-fallback.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/covers.js"></script>
+  <script src="js/viewer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

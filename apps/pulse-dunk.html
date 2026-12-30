@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pulse Dunk</title>
+<meta name="description" content="Arcade de encestar: un tiro, un pulso, 20 niveles.">
+<style>
+:root{--bg:#0b0d14;--ink:#f2efe6;--mut:#8b90a3;--amb:#ffb02e;--cy:#35e0ff;--line:#252a3a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column;height:100dvh;padding-bottom:env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.stat b{display:block;font-size:17px;color:var(--amb)}
+.stat small{color:var(--mut);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.sp{flex:1}
+button{font:inherit;color:var(--ink);background:#151926;border:1px solid var(--line);border-radius:6px;min-width:36px;min-height:36px;padding:0 9px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--cy);outline:none}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none;cursor:crosshair}
+canvas{display:block}
+footer{padding:5px 10px;border-top:1px solid var(--line);color:var(--mut);font-size:11px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ov{position:absolute;inset:0;background:#0b0d14ee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px;cursor:default;overflow:auto}
+#ov.on{display:flex}
+#ov h2{color:var(--amb);letter-spacing:.2em;font-size:18px}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(44px,62px));gap:8px}
+#grid button{height:46px;font-weight:700}
+#grid button.done{border-color:var(--amb);color:var(--amb)}
+#grid button.cur{background:#10323c;border-color:var(--cy)}
+#grid button:disabled{opacity:.3;cursor:default}
+#grid small{display:block;font-size:9px;color:var(--cy);height:11px}
+@media(max-width:430px){header{gap:7px;padding:5px 6px}.stat b{font-size:14px}button{min-width:32px;padding:0 6px}}
+#tip{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(520px,94%);padding:8px 12px;border:1px solid var(--cy);border-radius:8px;background:#0b0d14e6;text-align:center;pointer-events:none;display:none}
+#ovP{max-width:420px;text-align:center;color:var(--mut)}
+#ovB{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#ovB button{min-height:42px;padding:0 16px}
+#ovB button.main{background:var(--amb);border-color:var(--amb);color:#1a1000;font-weight:700}
+@media(max-width:430px){header{gap:5px}.stat small{font-size:8px;letter-spacing:0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="stat"><small>Nivel</small><b id="hLv">1/20</b></div>
+  <div class="stat"><small>Tiros</small><b id="hSh">2</b></div>
+  <div class="stat"><small>Canastas</small><b id="hGo">0/1</b></div>
+  <div class="stat"><small>Pulsos</small><b id="hPu" style="color:var(--cy)">1</b></div>
+  <div class="stat"><small>Racha</small><b id="hSt">0</b></div>
+  <span class="sp"></span>
+  <button id="bR" title="Reiniciar nivel (R)" aria-label="Reiniciar nivel">↻</button>
+  <button id="bL" title="Niveles (L)" aria-label="Selector de niveles">▦</button>
+  <button id="bM" title="Silencio (M)" aria-label="Silenciar">♪</button>
+</header>
+<main id="stage" tabindex="0">
+  <canvas id="c" aria-label="Pulse Dunk"></canvas>
+  <div id="tip" role="status"></div>
+  <div id="ov"><h2 id="ovT">NIVELES</h2><p id="ovP"></p><div id="grid"></div><div id="ovB"></div></div>
+</main>
+<footer id="help">Arrastra hacia atrás y suelta · En vuelo: clic/toca donde quieras pulsar · ←→ ángulo ↑↓ fuerza · Espacio · R</footer>
+
+<script>
+/*CORE-START*/
+'use strict';
+// ───────── Constantes de física (mundo virtual 800×600) ─────────
+const W=800,H=600,G=900,BR=13,DT=1/240,VMAX=1150,RIM=5;
+const PULSE_V=400,PULSE_KEEP=.6,PULSE_RANGE=180,PULSE_CONE=Math.cos(52*Math.PI/180),MAXC=5,PORTAL_R=30;
+
+// ───────── Definición de los 20 niveles ─────────
+// s: salida de la bola · h: aro {x,y,w,board:±1, mx/my: amplitud, T: periodo, pend: péndulo}
+// walls: [x1,y1,x2,y2] sólidas · panels: rebote alto · bricks: [x,y,w,h] rompibles
+// shields: {x,y,w,h,mx,my,T,ph} irrompibles, el pulso los aparta · wind: {x,y,w,h,ax,ay}
+// nop: zonas anti-pulso · orbs: [x,y] recargan · portals: [entrada,salida,grados] · timer: s para lanzar
+const col=(x,y,n,w=24,h=40)=>Array.from({length:n},(_,i)=>[x,y+i*h,w,h-3]);
+const row=(x,y,n,w=40,h=22)=>Array.from({length:n},(_,i)=>[x+i*w,y,w-3,h]);
+const LEVELS=[
+ // 1-3 · Onboarding
+ {n:'Primer tiro',s:[150,480],h:{x:520,y:330,w:78},shots:2,msg:'Arrastra hacia atrás y suelta'},
+ {n:'El pulso',s:[120,490],h:{x:610,y:270,w:74},shots:2,msg:'En vuelo, toca o pulsa Espacio: PULSO'},
+ {n:'Más lejos',s:[100,500],h:{x:690,y:250,w:70,board:1},shots:2},
+ // 4-6 · Paredes y rebotes
+ {n:'El muro',s:[120,490],h:{x:620,y:330,w:70},shots:3,walls:[[390,600,390,350]],panels:[[690,110,780,200]],msg:'Rebota y encesta: TRICKSHOT'},
+ {n:'Bajo el dintel',s:[110,490],h:{x:640,y:370,w:74},shots:3,walls:[[420,0,420,190]],panels:[[300,110,390,70]]},
+ {n:'Banda',s:[430,500],h:{x:150,y:260,w:68,board:-1},shots:3,walls:[[250,340,330,390]],panels:[[770,170,730,370]]},
+ // 7-9 · Bloques rompibles
+ {n:'Ladrillos',s:[110,480],h:{x:650,y:340,w:68},shots:3,bricks:col(470,240,6),msg:'El pulso o un golpe fuerte rompen bloques'},
+ {n:'Tejado',s:[120,490],h:{x:660,y:390,w:76},shots:3,bricks:row(560,260,3)},
+ {n:'Jaula',s:[110,480],h:{x:700,y:390,w:76},shots:4,bricks:col(480,160,8),walls:[[480,0,480,155],[480,480,480,600]]},
+ // 10-13 · Aro móvil y obstáculos dinámicos
+ {n:'Vaivén',s:[120,490],h:{x:590,y:300,w:68,mx:110,T:4.2},shots:3,msg:'El aro se mueve: elige el momento'},
+ {n:'Ascensor',s:[110,500],h:{x:650,y:290,w:66,my:110,T:3.8},shots:3,walls:[[390,600,390,440]]},
+ {n:'Compuerta',s:[120,480],h:{x:650,y:320,w:66},shots:3,shields:[{x:450,y:250,w:22,h:120,my:130,T:3.6}],msg:'El pulso aparta los escudos metálicos'},
+ {n:'Péndulo',s:[110,500],h:{x:590,y:130,w:66,pend:170,T:4.4},shots:3,shields:[{x:330,y:150,w:100,h:18,mx:90,T:3.2}]},
+ // 14-16 · Viento, anti-pulso y orbes
+ {n:'Corriente',s:[110,500],h:{x:680,y:220,w:64},shots:3,walls:[[380,600,380,330]],wind:[{x:290,y:80,w:200,h:380,ax:0,ay:-520}],orbs:[[520,170]],msg:'El viento curva la bola · los orbes recargan'},
+ {n:'Zona muda',s:[110,480],h:{x:660,y:340,w:64},shots:3,bricks:col(430,250,5),nop:[{x:530,y:120,w:230,h:300}],orbs:[[330,230]],msg:'En la zona roja no hay pulso'},
+ {n:'Contraviento',s:[100,490],h:{x:670,y:290,w:64,board:1},shots:4,wind:[{x:300,y:0,w:220,h:600,ax:-380,ay:0}],orbs:[[290,240],[540,180]],walls:[[410,600,410,440]]},
+ // 17-20 · Maestría
+ {n:'Atajo',s:[110,490],h:{x:680,y:280,w:72},shots:3,walls:[[430,0,430,600]],portals:[[330,380],[500,480],-70],msg:'Muro total: entra por el portal y dosifica la fuerza'},
+ {n:'Cuenta atrás',s:[120,500],h:{x:620,y:280,w:62,mx:100,T:3.6},shots:3,timer:6,bricks:row(400,330,3),walls:[[400,600,400,460]],msg:'Lanza antes de que se agote el tiempo'},
+ {n:'Sala de espejos',s:[110,480],h:{x:670,y:370,w:74},shots:4,panels:[[250,60,550,60],[780,200,780,420]],walls:[[620,240,720,240]],shields:[{x:440,y:300,w:20,h:110,my:110,T:3.4}],nop:[{x:580,y:250,w:180,h:220}],orbs:[[330,200]]},
+ {n:'Pulse Dunk',s:[110,500],h:{x:660,y:300,w:68,my:70,T:4},shots:5,goal:2,timer:9,walls:[[420,0,420,600]],portals:[[330,380],[500,480],-70],bricks:col(560,370,4),wind:[{x:470,y:0,w:110,h:200,ax:0,ay:250}],orbs:[[260,250]],msg:'Final: dos canastas por el portal'}
+];
+
+// ───────── Tutorial guiado: lanzamiento fijo (ángulo º, fuerza) y pulso en un paso exacto ─────────
+// Con paso de física fijo, el mismo lanzamiento + mismo pulso = siempre la misma trayectoria.
+const TUTS=[
+ {s:[170,420],h:{x:580,y:260,w:84},shot:[-63,755],
+  aim:'Arrastra hacia atrás, como un tirachinas, hasta el círculo. Cuando tu línea encaje con la guía ámbar, suelta.'},
+ {s:[170,420],h:{x:620,y:240,w:80},shot:[-60,725],pulse:{n:162,x:525,y:202},
+  aim:'Este tiro se queda corto. Alinéalo con la guía y suelta: lo arreglaremos en el aire.',
+  hint:'¡Se queda corto! Toca el objetivo (o Espacio): el PULSO empuja la bola hacia ese punto.'},
+ {s:[170,420],h:{x:510,y:320,w:84},shot:[-55,700],pulse:{n:180,x:443,y:351},
+  aim:'Este tiro va demasiado largo. Alinéalo con la guía y suelta.',
+  hint:'¡Se pasa! Pulsa hacia ABAJO y un poco atrás: el pulso también frena y corrige.'}
+];
+
+// ───────── Estado del mundo ─────────
+function hoopAt(h,t){
+  const w=2*Math.PI/(h.T||4),s=Math.sin(w*t);
+  if(h.pend){const a=.75*s;return{x:h.x+Math.sin(a)*h.pend,y:h.y+Math.cos(a)*h.pend,w:h.w}}
+  return{x:h.x+(h.mx||0)*s,y:h.y+(h.my||0)*s,w:h.w};
+}
+function shieldRect(s,t){
+  const k=Math.sin(2*Math.PI/(s.T||4)*t+(s.ph||0));
+  return[s.x+(s.mx||0)*k+s.ox,s.y+(s.my||0)*k+s.oy,s.w,s.h];
+}
+function makeWorld(i){
+  const L=typeof i==='number'?LEVELS[i]:i;
+  return{L,t:0,
+    bricks:(L.bricks||[]).map(b=>({r:b,alive:true})),
+    shields:(L.shields||[]).map(s=>({...s,ox:0,oy:0,vx:0,vy:0}))};
+}
+function makeBall(L,vx,vy){
+  return{x:L.s[0],y:L.s[1],vx,vy,age:0,slow:0,charge:1,touched:false,banked:false,cool:0,orbs:{},done:null};
+}
+
+// ───────── Física y pulso ─────────
+// Los escudos apartados por el pulso vuelven con un muelle amortiguado
+function stepWorld(w,dt){
+  w.t+=dt;
+  for(const s of w.shields){
+    s.vx+=(-30*s.ox-5*s.vx)*dt;s.vy+=(-30*s.oy-5*s.vy)*dt;
+    s.ox+=s.vx*dt;s.oy+=s.vy*dt;
+  }
+}
+const inRect=(x,y,z)=>x>z.x&&x<z.x+z.w&&y>z.y&&y<z.y+z.h;
+
+// Pulso: onda direccional. Si alcanza un obstáculo, lo rompe/aparta y empuja menos la bola.
+function pulse(w,b,tx,ty,ev){
+  if(b.charge<1||b.done)return false;
+  if((w.L.nop||[]).some(z=>inRect(b.x,b.y,z))){ev&&ev('fizzle',b.x,b.y);return false}
+  let dx=tx-b.x,dy=ty-b.y;const d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;
+  b.charge--;
+  const reach=r=>{ // ¿el punto más cercano (o el centro) del bloque cae dentro del cono?
+    const pts=[[Math.max(r[0],Math.min(b.x,r[0]+r[2])),Math.max(r[1],Math.min(b.y,r[1]+r[3]))],[r[0]+r[2]/2,r[1]+r[3]/2]];
+    return pts.some(p=>{const px=p[0]-b.x,py=p[1]-b.y,m=Math.hypot(px,py);return m<PULSE_RANGE&&(px*dx+py*dy)/(m||1)>PULSE_CONE});
+  };
+  let hit=false;
+  for(const k of w.bricks)if(k.alive&&reach(k.r)){k.alive=false;hit=true;ev&&ev('break',k.r[0]+k.r[2]/2,k.r[1]+k.r[3]/2)}
+  for(const s of w.shields)if(reach(shieldRect(s,w.t))){s.vx+=dx*620;s.vy+=dy*620;hit=true}
+  if(hit){b.vx=b.vx*.85+dx*170;b.vy=b.vy*.85+dy*170}
+  else{b.vx=b.vx*PULSE_KEEP+dx*PULSE_V;b.vy=b.vy*PULSE_KEEP+dy*PULSE_V-40}
+  b.slow=0;ev&&ev('pulse',b.x,b.y,Math.atan2(dy,dx));
+  return true;
+}
+
+// ───────── Colisiones ─────────
+// Círculo contra punto más cercano (px,py): separa y refleja. Devuelve la velocidad de impacto.
+function bounce(b,px,py,rad,e){
+  let nx=b.x-px,ny=b.y-py;const d=Math.hypot(nx,ny),min=BR+rad;
+  if(d>=min)return -1;
+  if(d<1e-6){nx=0;ny=-1}else{nx/=d;ny/=d}
+  b.x=px+nx*min;b.y=py+ny*min;
+  const vn=b.vx*nx+b.vy*ny;
+  if(vn>=0)return 0;
+  b.vx-=(1+e)*vn*nx;b.vy-=(1+e)*vn*ny;
+  return -vn;
+}
+function segPoint(x,y,s){
+  const ax=s[0],ay=s[1],dx=s[2]-ax,dy=s[3]-ay;
+  const k=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));
+  return[ax+dx*k,ay+dy*k];
+}
+
+// Un subpaso fijo de la bola. b.done = 'score' | 'miss'
+function stepBall(w,b,ev){
+  const L=w.L,px=b.x,py=b.y;
+  let ax=0,ay=G;
+  for(const z of L.wind||[])if(inRect(b.x,b.y,z)){ax+=z.ax;ay+=z.ay}
+  b.vx+=ax*DT;b.vy+=ay*DT;
+  const sp=Math.hypot(b.vx,b.vy);
+  if(sp>1400){b.vx*=1400/sp;b.vy*=1400/sp}
+  b.x+=b.vx*DT;b.y+=b.vy*DT;b.age+=DT;b.cool-=DT;
+
+  const solid=(v,kind)=>{if(v>60){if(kind!=='rim')b.banked=true;ev&&ev(kind,b.x,b.y,v)}};
+  // Bordes del tablero (el suelo no existe: caer es fallo)
+  if(b.x<BR){b.x=BR;const v=-b.vx;b.vx=Math.abs(b.vx)*.72;solid(v,'wall')}
+  if(b.x>W-BR){b.x=W-BR;const v=b.vx;b.vx=-Math.abs(b.vx)*.72;solid(v,'wall')}
+  if(b.y<BR){b.y=BR;const v=-b.vy;b.vy=Math.abs(b.vy)*.72;solid(v,'wall')}
+  for(const s of L.walls||[]){const p=segPoint(b.x,b.y,s);const v=bounce(b,p[0],p[1],5,.68);if(v>=0)solid(v,'wall')}
+  for(const s of L.panels||[]){const p=segPoint(b.x,b.y,s);const v=bounce(b,p[0],p[1],5,.93);if(v>=0)solid(v,'panel')}
+  const rectHit=(r,e)=>bounce(b,Math.max(r[0],Math.min(b.x,r[0]+r[2])),Math.max(r[1],Math.min(b.y,r[1]+r[3])),0,e);
+  for(const k of w.bricks)if(k.alive){
+    const ivx=b.vx,ivy=b.vy,v=rectHit(k.r,.6);
+    if(v>=0){
+      solid(v,'wall');
+      if(v>520){k.alive=false;b.vx=ivx*.6;b.vy=ivy*.6;ev&&ev('break',k.r[0]+k.r[2]/2,k.r[1]+k.r[3]/2)} // impacto fuerte
+    }
+  }
+  for(const s of w.shields){const v=rectHit(shieldRect(s,w.t),.75);if(v>=0)solid(v,'panel')}
+
+  // Aro: dos puntas circulares + tablero opcional
+  const h=hoopAt(L.h,w.t),lx=h.x-h.w/2,rx=h.x+h.w/2;
+  for(const x of[lx,rx]){const v=bounce(b,x,h.y,RIM,.55);if(v>=0){b.touched=true;solid(v,'rim')}}
+  if(L.h.board){
+    const bx=h.x+L.h.board*(h.w/2+10),p=segPoint(b.x,b.y,[bx,h.y-80,bx,h.y+6]);
+    const v=bounce(b,p[0],p[1],4,.6);if(v>=0)solid(v,'panel');
+  }
+  // Portales
+  // Portal de un solo sentido: entra por A y sale por B en la dirección de la flecha
+  if(L.portals&&b.cool<=0){
+    const [a,o,deg]=L.portals;
+    if(Math.hypot(b.x-a[0],b.y-a[1])<PORTAL_R){
+      const v=Math.hypot(b.vx,b.vy),an=deg*Math.PI/180;
+      b.x=o[0];b.y=o[1];b.vx=Math.cos(an)*v;b.vy=Math.sin(an)*v;b.cool=.35;ev&&ev('portal',o[0],o[1]);return;
+    }
+  }
+  (L.orbs||[]).forEach((o,i)=>{
+    if(!b.orbs[i]&&Math.hypot(b.x-o[0],b.y-o[1])<BR+14){b.orbs[i]=true;b.charge=Math.min(MAXC,b.charge+1);ev&&ev('orb',o[0],o[1])}
+  });
+  // Canasta: solo cruzando el plano del aro hacia abajo
+  if(py<h.y&&b.y>=h.y&&b.vy>0){
+    const cx=px+(b.x-px)*((h.y-py)/(b.y-py));
+    if(cx>lx+RIM+3&&cx<rx-RIM-3){b.done='score';return}
+  }
+  b.slow=Math.hypot(b.vx,b.vy)<30?b.slow+DT:0;
+  if(b.y>H+BR*2||b.slow>.5||b.age>9)b.done='miss';
+}
+/*CORE-END*/
+
+// ───────── Guardado (tolera iframes sin acceso a localStorage) ─────────
+const KEY='amark.pulsedunk.v1';
+let save={unlocked:1,best:{},mute:false,last:0};
+try{Object.assign(save,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+const DEBUG=location.hash==='#debug';
+
+// ───────── Audio sintetizado (Web Audio API) ─────────
+let AC=null;
+function audioOn(){
+  try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}
+}
+function tone(f,dur,type='sine',vol=.18,f2,delay=0){
+  if(!AC||save.mute)return;
+  const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(AC.destination);o.start(t);o.stop(t+dur);
+}
+function noise(dur,vol,freq){
+  if(!AC||save.mute)return;
+  const n=AC.sampleRate*dur|0,buf=AC.createBuffer(1,n,AC.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),g=AC.createGain();
+  s.buffer=buf;f.type='bandpass';f.frequency.value=freq;g.gain.value=vol;
+  s.connect(f).connect(g).connect(AC.destination);s.start();
+}
+const SFX={
+  wall:v=>tone(150+v*.1,.08,'triangle',Math.min(.2,v/3000),90),
+  panel:v=>tone(320,.1,'square',Math.min(.08,v/6000),220),
+  rim:v=>{tone(880,.22,'triangle',Math.min(.16,v/2500));tone(1320,.16,'sine',.06)},
+  pulse:()=>{tone(600,.25,'sawtooth',.1,90);noise(.2,.2,900)},
+  brk:()=>noise(.18,.35,1800),
+  orb:()=>{tone(700,.1,'sine',.15,1400)},
+  portal:()=>tone(200,.22,'sine',.18,900),
+  fizzle:()=>tone(110,.15,'square',.08,70),
+  shot:()=>tone(220,.1,'triangle',.12,440),
+  miss:()=>tone(180,.2,'sawtooth',.07,80),
+  score:(streak,swish)=>{ // el tono sube con la racha
+    const base=440*Math.pow(2,Math.min(streak-1,8)*2/12);
+    [1,1.25,1.5].forEach((m,i)=>tone(base*m,.22,'triangle',.14,0,i*.07));
+    if(swish){noise(.3,.25,3200);tone(base*2,.3,'sine',.1,0,.22)}
+  }
+};
+
+// ───────── Estado de partida ─────────
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d'),stage=$('stage'),ov=$('ov');
+let li=0,world,ball=null,shots,made,streak=0,aim={a:-Math.PI/4,p:700},drag=null,mouse={x:600,y:200,has:false};
+let phase='aim',wait=0,after=null,hitstop=0,shake=0,banner=null,aimClock=0,net=[];
+let parts=[],waves=[],trail=[];
+let tut=null,aligned=false,guide=[];
+const keys={};
+
+function restart(){if(tut!==null)return loadTutorial(tut);if(phase==='fly')streak=0;loadLevel(li)}
+function tip(t){const e=$('tip');e.textContent=t||'';e.style.display=t?'block':'none'}
+function loadTutorial(k){
+  const T=TUTS[k];tut=k;
+  world=makeWorld(T);ball=null;shots=1;made=0;phase='aim';after=null;drag=null;hitstop=0;aligned=false;
+  parts=[];waves=[];trail=[];banner=null;aim={a:-Math.PI*.18,p:450};
+  // trayectoria guía: simulación del tiro fijo sin pulso
+  const w=makeWorld(T),b=makeBall(T,Math.cos(T.shot[0]*Math.PI/180)*T.shot[1],Math.sin(T.shot[0]*Math.PI/180)*T.shot[1]);
+  guide=[];for(let i=1;i<1.6/DT&&!b.done;i++){stepWorld(w,DT);stepBall(w,b);if(i%10===0)guide.push([b.x,b.y])}
+  initNet();tip('TUTORIAL '+(k+1)+'/3 · '+T.aim);hud();
+}
+// Si la puntería está cerca de la guía, encaja exactamente en ella
+function snap(){
+  if(tut===null||phase!=='aim')return;
+  const [deg,v]=TUTS[tut].shot,a=deg*Math.PI/180;
+  aligned=Math.abs(aim.a-a)<.11&&Math.abs(aim.p-v)<80;
+  if(aligned){aim.a=a;aim.p=v}
+}
+function guidedPulse(){
+  const P=TUTS[tut].pulse;phase='fly';acc=0;tip('');
+  pulse(world,ball,P.x,P.y,onEvent);
+}
+function loadLevel(i){
+  tut=null;li=i;tip('');const L=LEVELS[i];
+  world=makeWorld(i);ball=null;shots=L.shots;made=0;phase='aim';after=null;drag=null;hitstop=0;
+  parts=[];waves=[];trail=[];aimClock=0;
+  aim={a:L.h.x<L.s[0]?-Math.PI*.68:-Math.PI*.32,p:700};
+  banner=L.msg?{text:L.msg,t:3.5,c:'#35e0ff'}:{text:L.n,t:1.4,c:'#f2efe6'};
+  initNet();save.last=i;persist();hud();
+}
+function hud(){
+  $('hLv').textContent=tut===null?(li+1)+'/20':'T'+(tut+1)+'/3';$('hSh').textContent=tut===null?shots:'∞';
+  $('hGo').textContent=made+'/'+(world.L.goal||1);
+  const c=ball?ball.charge:1;$('hPu').textContent=c?'●'.repeat(c)+' '+c:'0';$('hSt').textContent=streak;
+  $('bM').textContent=save.mute?'✕♪':'♪';
+}
+function shoot(){
+  if(phase!=='aim')return;
+  if(tut!==null){snap();if(!aligned){banner={text:'Alinea con la guía',t:1,c:'#ff4d6d'};SFX.fizzle();return}}
+  ball=makeBall(world.L,Math.cos(aim.a)*aim.p,Math.sin(aim.a)*aim.p);
+  ball.n=0;shots--;phase='fly';trail=[];if(tut!==null)tip('');SFX.shot();hud();
+}
+function doPulse(tx,ty){
+  if(phase==='tpause'){ // solo se acepta el objetivo marcado (o Espacio)
+    const P=TUTS[tut].pulse;
+    if(tx===undefined||Math.hypot(tx-P.x,ty-P.y)<65)guidedPulse();
+    else{banner={text:'Toca el objetivo marcado',t:1,c:'#ff4d6d'};SFX.fizzle()}
+    return;
+  }
+  if(phase!=='fly'||tut!==null)return;
+  if(tx===undefined){ // teclado: flechas pulsadas; si no, hacia el aro
+    let dx=(keys.ArrowRight||keys.KeyD?1:0)-(keys.ArrowLeft||keys.KeyA?1:0);
+    let dy=(keys.ArrowDown||keys.KeyS?1:0)-(keys.ArrowUp||keys.KeyW?1:0);
+    if(dx||dy){tx=ball.x+dx*100;ty=ball.y+dy*100}
+    else{const h=hoopAt(world.L.h,world.t);tx=h.x;ty=h.y-30}
+  }
+  pulse(world,ball,tx,ty,onEvent);
+  hud();
+}
+function burst(x,y,c,n,sp=260){
+  for(let i=0;i<n&&parts.length<300;i++){
+    const a=Math.random()*7,v=Math.random()*sp;
+    parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,t:.4+Math.random()*.4,c});
+  }
+}
+function onEvent(type,x,y,v){
+  if(type==='break'){SFX.brk();burst(x,y,'#ff7a45',16);hitstop=.045;shake=5}
+  else if(type==='pulse'){SFX.pulse();waves.push({x,y,a:v,t:0});shake=3;hud()}
+  else if(type==='orb'){SFX.orb();burst(x,y,'#35e0ff',14);banner={text:'+1 PULSO',t:.8,c:'#35e0ff'};hud()}
+  else if(type==='portal'){SFX.portal();burst(x,y,'#c77dff',18);trail=[]}
+  else if(type==='fizzle'){SFX.fizzle();burst(x,y,'#ff4d6d',8,90);banner={text:'Sin pulso aquí',t:1,c:'#ff4d6d'}}
+  else{SFX[type](v);if(v>250)burst(x,y,type==='rim'?'#ffb02e':'#8b90a3',4,120)}
+}
+function score(){
+  const L=world.L,swish=!ball.touched,trick=ball.banked;
+  made++;if(tut===null)streak++;phase='wait';
+  SFX.score(Math.max(1,streak),swish);hitstop=.05;shake=swish?7:4;
+  const h=hoopAt(L.h,world.t);burst(h.x,h.y,'#ffb02e',swish?50:24,380);
+  if(swish)burst(h.x,h.y,'#35e0ff',30,300);
+  net.forEach(p=>p.vy+=200);
+  const tags=[swish&&'SWISH',trick&&'TRICKSHOT'].filter(Boolean).join(' + ')||'¡DENTRO!';
+  banner={text:tags,t:1.3,c:'#ffb02e',big:true};
+  if(tut!==null){
+    wait=1.5;after=()=>{if(tut<2)loadTutorial(tut+1);else{loadLevel(0);showScreen('¡LISTO PARA JUGAR!','Ya sabes apuntar, lanzar y corregir con el Pulso.',
+      [['Empezar Nivel 1',()=>loadLevel(0),true],['Repetir tutorial',()=>loadTutorial(0)],['Niveles',()=>openMenu()]])}};
+    hud();return;
+  }
+  if(made>=(L.goal||1)){
+    const b=save.best[li]||{};save.best[li]={s:b.s||swish,t:b.t||trick};
+    save.unlocked=Math.max(save.unlocked,Math.min(20,li+2));persist();
+    wait=1.35;after=()=>{if(li<19)loadLevel(li+1);else{loadLevel(19);openMenu('¡20/20 COMPLETADO!')}};
+  }else{wait=1;after=shots>0?nextShot:()=>loadLevel(li)}
+  hud();
+}
+function miss(){
+  if(tut!==null){loadTutorial(tut);return}
+  phase='wait';streak=0;SFX.miss();hud();
+  if(shots>0){banner={text:'Casi',t:.6,c:'#8b90a3'};wait=.25;after=nextShot}
+  else{banner={text:'Otra vez',t:.8,c:'#ff4d6d'};wait=.55;after=()=>{loadLevel(li);banner=null}}
+}
+function nextShot(){ball=null;trail=[];phase='aim';aimClock=0;hud()}
+
+// ───────── Red (cuerdas verlet simplificadas) ─────────
+function initNet(){const h=hoopAt(world.L.h,0);net=Array.from({length:15},(_,i)=>{const[x,y]=netRest(i,h);return{x,y,vx:0,vy:0}})}
+function netRest(i,h){
+  const c=i%5,r=(i/5|0)+1,wid=h.w*(1-r*.13);
+  return[h.x-wid/2+wid*c/4,h.y+r*13];
+}
+function updateNet(dt,h){
+  net.forEach((p,i)=>{
+    const [rx,ry]=netRest(i,h);
+    p.vx+=((rx-p.x)*260-p.vx*9)*dt;p.vy+=((ry-p.y)*260-p.vy*9)*dt;
+    if(ball&&Math.hypot(p.x-ball.x,p.y-ball.y)<BR+4){p.vx+=ball.vx*dt*14;p.vy+=ball.vy*dt*10}
+    p.x+=p.vx*dt;p.y+=p.vy*dt;
+  });
+}
+
+// ───────── Bucle principal: deltaTime acotado + paso fijo ─────────
+let last=0,acc=0;
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(!ov.classList.contains('on'))update(dt);
+  draw();requestAnimationFrame(frame);
+}
+function update(dt){
+  if(banner&&(banner.t-=dt)<=0)banner=null;
+  shake*=Math.pow(.001,dt);
+  if(hitstop>0){hitstop-=dt;return}
+  if(phase==='aim'){
+    const k=(a,b)=>keys[a]||keys[b]?1:0;
+    aim.a+=(k('ArrowRight','KeyD')-k('ArrowLeft','KeyA'))*dt*1.1;
+    aim.p=Math.max(250,Math.min(VMAX,aim.p+(k('ArrowUp','KeyW')-k('ArrowDown','KeyS'))*dt*320));
+    snap();
+    const T=world.L.timer;
+    if(T){aimClock+=dt;if(aimClock>T){shots--;ball=null;drag=null;miss()}}
+  }
+  acc+=dt;
+  if(phase==='tpause')acc=0; // mundo congelado
+  while(acc>=DT){
+    acc-=DT;stepWorld(world,DT);
+    if(phase==='fly'){
+      stepBall(world,ball,onEvent);
+      if(ball.done){ball.done==='score'?score():miss();break}
+      // auto-pausa del tutorial en un paso exacto de la simulación
+      if(tut!==null&&++ball.n===(TUTS[tut].pulse||{}).n){phase='tpause';acc=0;tip(TUTS[tut].hint);break}
+      if(hitstop>0)break;
+    }else if(ball&&phase==='wait'&&ball.done==='score'){ball.vy+=G*DT;ball.vx*=.98;ball.y+=Math.min(ball.vy,260)*DT;ball.x+=ball.vx*DT*.3}
+  }
+  if(ball&&phase==='fly'){trail.push([ball.x,ball.y]);if(trail.length>22)trail.shift()}
+  else if(phase!=='tpause')trail.shift();
+  updateNet(dt,hoopAt(world.L.h,world.t));
+  for(const p of parts){p.vy+=500*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.t-=dt}
+  parts=parts.filter(p=>p.t>0);
+  for(const w of waves)w.t+=dt;
+  waves=waves.filter(w=>w.t<.35);
+  if(phase==='wait'&&after&&(wait-=dt)<=0){const f=after;after=null;f()}
+}
+
+// ───────── Previsualización de tiro ─────────
+function preview(){
+  const n=tut===null?li:0,time=n<3?1.5:n<9?1.05:n<16?.7:.45,stop=n>=9;
+  // copia del mundo para no romper bloques al simular
+  const w={L:world.L,t:world.t,bricks:world.bricks.map(k=>({r:k.r,alive:k.alive})),shields:world.shields.map(s=>({...s}))};
+  const b=makeBall(w.L,Math.cos(aim.a)*aim.p,Math.sin(aim.a)*aim.p);
+  let hit=false;const steps=time/DT;
+  const ev=()=>{hit=true};
+  for(let i=1;i<steps&&!b.done;i++){
+    stepWorld(w,DT);stepBall(w,b,ev);
+    if(stop&&hit)break;
+    if(i%12===0){ctx.globalAlpha=(1-i/steps)*.85+.1;dot(b.x,b.y,2.6,tut!==null&&aligned?'#5dff9b':'#f2efe6')}
+  }
+  ctx.globalAlpha=1;
+}
+
+// ───────── Ayudas visuales del tutorial ─────────
+function ring(x,y,r,c,w=3){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke()}
+function drawGuide(){
+  const T=TUTS[tut],[deg,v]=T.shot,a=deg*Math.PI/180,[x,y]=T.s;
+  ctx.globalAlpha=.55;for(const p of guide)dot(p[0],p[1],6,'#ffb02e');ctx.globalAlpha=1;
+  // punto hasta el que hay que arrastrar (empezando sobre la bola)
+  const gx=x-Math.cos(a)*v/5.5,gy=y-Math.sin(a)*v/5.5,c=aligned?'#5dff9b':'#35e0ff';
+  ctx.setLineDash([5,7]);line(x,y,gx,gy,c,2);ctx.setLineDash([]);
+  ring(gx,gy,16+Math.sin(performance.now()/160)*3,c);
+  if(aligned){ring(x,y,BR+14,c,4);text('¡LISTO! SUELTA',x+40,y-50,24,c)}
+}
+function drawTarget(){
+  const P=TUTS[tut].pulse,k=performance.now()/160;
+  const a=Math.atan2(P.y-ball.y,P.x-ball.x),ex=P.x-Math.cos(a)*34,ey=P.y-Math.sin(a)*34;
+  line(ball.x+Math.cos(a)*24,ball.y+Math.sin(a)*24,ex,ey,'#35e0ff',5);
+  for(const d of[2.6,-2.6])line(ex,ey,ex+Math.cos(a+d)*16,ey+Math.sin(a+d)*16,'#35e0ff',5);
+  dot(P.x,P.y,30,'#35e0ff22');ring(P.x,P.y,28+Math.sin(k)*4,'#35e0ff');text('PULSA',P.x,P.y,13,'#f2efe6');
+}
+
+// ───────── Dibujo ─────────
+function dot(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function line(x1,y1,x2,y2,c,w){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function text(s,x,y,size,c){
+  ctx.font=`700 ${size}px ui-monospace,Menlo,Consolas,monospace`;ctx.textAlign='center';ctx.textBaseline='middle';
+  const wd=ctx.measureText(s).width;
+  if(wd>W-30){size*=(W-30)/wd;ctx.font=`700 ${size}px ui-monospace,Menlo,Consolas,monospace`}
+  ctx.fillStyle=c;ctx.fillText(s,x,y);
+}
+function draw(){
+  const s=cv.width/W;
+  ctx.setTransform(s,0,0,s,0,0);
+  ctx.fillStyle='#10131d';ctx.fillRect(0,0,W,H);
+  const sk=matchMedia('(prefers-reduced-motion: reduce)').matches?0:shake;
+  ctx.translate((Math.random()-.5)*sk,(Math.random()-.5)*sk);
+  ctx.strokeStyle='#1b2030';ctx.lineWidth=1;ctx.beginPath();
+  for(let x=40;x<W;x+=40){ctx.moveTo(x,0);ctx.lineTo(x,H)}
+  for(let y=40;y<H;y+=40){ctx.moveTo(0,y);ctx.lineTo(W,y)}
+  ctx.stroke();
+  text(tut===null?String(li+1).padStart(2,'0'):'T'+(tut+1),W/2,H/2,220,'#ffffff08');
+  const L=world.L,t=world.t,now=performance.now()/1000;
+
+  for(const z of L.wind||[]){
+    ctx.fillStyle='#35e0ff10';ctx.fillRect(z.x,z.y,z.w,z.h);
+    const m=Math.hypot(z.ax,z.ay),ux=z.ax/m,uy=z.ay/m;
+    for(let i=0;i<22;i++){
+      const k=(now*(.35+(i%3)*.08)+i*.137)%1;
+      const x=z.x+(ux?(ux>0?k:1-k)*z.w:(i*47%z.w)),y=z.y+(uy?(uy>0?k:1-k)*z.h:(i*73%z.h));
+      line(x,y,x+ux*16,y+uy*16,'#35e0ff55',2);
+    }
+  }
+  for(const z of L.nop||[]){
+    ctx.fillStyle='#ff4d6d14';ctx.fillRect(z.x,z.y,z.w,z.h);
+    ctx.setLineDash([8,8]);ctx.strokeStyle='#ff4d6d88';ctx.lineWidth=2;ctx.strokeRect(z.x,z.y,z.w,z.h);ctx.setLineDash([]);
+    text('SIN PULSO',z.x+z.w/2,z.y+16,12,'#ff4d6d');
+  }
+  if(L.portals){
+    const [,o,deg]=L.portals,a=deg*Math.PI/180,ex=o[0]+Math.cos(a)*58,ey=o[1]+Math.sin(a)*58;
+    line(o[0],o[1],ex,ey,'#ff8cf0',4);for(const d of[2.6,-2.6])line(ex,ey,ex+Math.cos(a+d)*14,ey+Math.sin(a+d)*14,'#ff8cf0',4);
+    text('ENTRA',L.portals[0][0],L.portals[0][1]-44,12,'#a58bff');
+  }
+  (L.portals||[]).slice(0,2).forEach((p,i)=>{
+    for(let k=0;k<3;k++){ctx.strokeStyle=i?'#ff8cf0':'#a58bff';ctx.lineWidth=3-k*.7;ctx.beginPath();ctx.arc(p[0],p[1],PORTAL_R-k*7,now*(3+k)*(i?-1:1),now*(3+k)*(i?-1:1)+4.6);ctx.stroke()}
+  });
+  (L.orbs||[]).forEach((o,i)=>{
+    if(ball&&ball.orbs[i])return;
+    const r=11+Math.sin(now*5)*2;dot(o[0],o[1],r+7,'#35e0ff22');dot(o[0],o[1],r,'#35e0ff');text('+',o[0],o[1],16,'#06202a');
+  });
+  for(const s of L.walls||[])line(...s,'#d9d6cc',10);
+  for(const s of L.panels||[]){line(...s,'#2ad1a8',10);line(...s,'#c8fff0',2)}
+  for(const k of world.bricks)if(k.alive){
+    const [x,y,w,h]=k.r;ctx.fillStyle='#d8572a';ctx.fillRect(x,y,w,h);ctx.fillStyle='#ffa26b';ctx.fillRect(x,y,w,4);
+    line(x+w*.3,y+5,x+w*.65,y+h-4,'#00000055',2);
+  }
+  for(const s of world.shields){
+    const [x,y,w,h]=shieldRect(s,t);ctx.fillStyle='#69738c';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#cdd6ee';ctx.lineWidth=2;ctx.strokeRect(x+3,y+3,w-6,h-6);
+  }
+
+  // Aro, tablero y red
+  const h=hoopAt(L.h,t),lx=h.x-h.w/2,rx=h.x+h.w/2;
+  if(L.h.pend){line(L.h.x,L.h.y,h.x,h.y-4,'#8b90a366',2);dot(L.h.x,L.h.y,5,'#8b90a3')}
+  if(L.h.board){const bx=h.x+L.h.board*(h.w/2+10);line(bx,h.y-80,bx,h.y+6,'#f2efe6',8);line(bx,h.y,h.x+L.h.board*h.w/2,h.y,'#ffb02e',4)}
+  if(ball)drawBallAndTrail();
+  ctx.globalAlpha=.75;
+  for(let i=0;i<15;i++){
+    const p=net[i],up=i<5?[netRest(i,h)[0]+(netRest(i,h)[0]-h.x)*.15,h.y]:[net[i-5].x,net[i-5].y];
+    line(up[0],up[1],p.x,p.y,'#f2efe6',1.2);
+    if(i%5){line(net[i-1].x,net[i-1].y,p.x,p.y,'#f2efe6',1)}
+  }
+  ctx.globalAlpha=1;
+  ctx.shadowColor='#ffb02e';ctx.shadowBlur=18;
+  line(lx,h.y,rx,h.y,'#ffb02e88',3);dot(lx,h.y,RIM+1,'#ffb02e');dot(rx,h.y,RIM+1,'#ffb02e');
+  ctx.shadowBlur=0;
+
+  // Puntería
+  if(phase==='aim'){
+    const [x,y]=L.s;
+    dot(x,y,BR+9,'#ffb02e18');drawBall(x,y,1);
+    if(tut!==null)drawGuide();
+    preview();
+    const len=aim.p/VMAX;
+    ctx.fillStyle='#252a3a';ctx.fillRect(x-30,y+28,60,5);ctx.fillStyle=len>.8?'#ff4d6d':'#ffb02e';ctx.fillRect(x-30,y+28,60*len,5);
+    if(drag)line(x,y,x-Math.cos(aim.a)*len*80,y-Math.sin(aim.a)*len*80,'#35e0ffaa',3);
+    if(L.timer){const k=Math.max(0,1-aimClock/L.timer);ctx.fillStyle=k<.3?'#ff4d6d':'#35e0ff';ctx.fillRect(0,0,W*k,6)}
+  }
+  // Indicador de dirección del pulso
+  if(tut===null&&phase==='fly'&&ball.charge&&mouse.has){
+    const a=Math.atan2(mouse.y-ball.y,mouse.x-ball.x);
+    ctx.setLineDash([4,6]);line(ball.x+Math.cos(a)*20,ball.y+Math.sin(a)*20,ball.x+Math.cos(a)*62,ball.y+Math.sin(a)*62,'#35e0ffaa',2);ctx.setLineDash([]);
+  }
+  if(phase==='tpause')drawTarget();
+  for(const w of waves){
+    const k=w.t/.35;ctx.globalAlpha=1-k;ctx.strokeStyle='#35e0ff';
+    for(let i=0;i<3;i++){ctx.lineWidth=7-i*2;ctx.beginPath();ctx.arc(w.x,w.y,Math.max(1,PULSE_RANGE*k-i*16),w.a-.9,w.a+.9);ctx.stroke()}
+    ctx.globalAlpha=1;
+  }
+  for(const p of parts){ctx.globalAlpha=Math.min(1,p.t*2.5);ctx.fillStyle=p.c;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;
+  if(banner){
+    ctx.globalAlpha=Math.min(1,banner.t*3);
+    text(banner.text,W/2,banner.big?105:44,banner.big?44:20,banner.c);
+    ctx.globalAlpha=1;
+  }
+}
+function drawBall(x,y,charged){
+  dot(x,y,BR,'#ff8a1f');dot(x-4,y-4,4,'#ffd08a');
+  ctx.strokeStyle='#5a2500';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x-BR,y);ctx.lineTo(x+BR,y);ctx.moveTo(x,y-BR);ctx.lineTo(x,y+BR);ctx.stroke();
+  // un punto en órbita por cada carga acumulada
+  if(charged){
+    ctx.strokeStyle='#35e0ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,BR+5,0,7);ctx.stroke();
+    if(charged>1)for(let i=0;i<charged;i++){const a=performance.now()/400+i*2*Math.PI/charged;dot(x+Math.cos(a)*(BR+10),y+Math.sin(a)*(BR+10),3.5,'#35e0ff')}
+  }
+}
+function drawBallAndTrail(){
+  trail.forEach((p,i)=>{ctx.globalAlpha=i/trail.length*.45;dot(p[0],p[1],BR*(.25+.7*i/trail.length),ball.charge?'#35e0ff':'#ff8a1f')});
+  ctx.globalAlpha=1;
+  drawBall(ball.x,ball.y,phase==='wait'?0:ball.charge);
+}
+
+// ───────── Entrada: ratón, táctil y teclado ─────────
+function toWorld(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
+stage.addEventListener('pointerdown',e=>{
+  if(ov.classList.contains('on')||e.button>0)return;
+  e.preventDefault();audioOn();stage.focus();
+  const p=toWorld(e);
+  if(phase==='aim'){drag={id:e.pointerId,x:p.x,y:p.y,ok:false};try{stage.setPointerCapture(e.pointerId)}catch(_){}}
+  else doPulse(p.x,p.y);
+});
+stage.addEventListener('pointermove',e=>{
+  const p=toWorld(e);mouse={x:p.x,y:p.y,has:e.pointerType==='mouse'};
+  if(!drag||drag.id!==e.pointerId)return;
+  const dx=drag.x-p.x,dy=drag.y-p.y,d=Math.hypot(dx,dy);
+  drag.ok=d>25;
+  if(drag.ok){aim.a=Math.atan2(dy,dx);aim.p=Math.max(250,Math.min(VMAX,d*5.5));snap()}
+});
+stage.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId){if(drag.ok)shoot();drag=null}});
+stage.addEventListener('pointercancel',()=>drag=null);
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const menu=ov.classList.contains('on');
+  if(e.code==='Escape'){closeMenu();return}
+  if(menu)return;
+  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
+  keys[e.code]=true;
+  if(e.repeat)return;
+  audioOn();
+  if(e.code==='Space')phase==='aim'?shoot():doPulse();
+  else if(e.code==='KeyR')restart();
+  else if(e.code==='KeyM')toggleMute();
+  else if(e.code==='KeyL')openMenu();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;drag=null});
+
+// ───────── Menú y HUD ─────────
+// Pantalla superpuesta genérica: título, texto, botones y rejilla opcional
+function showScreen(title,text,buttons,grid){
+  $('ovT').textContent=title;$('ovP').textContent=text||'';$('ovP').style.display=text?'':'none';
+  $('grid').style.display=grid?'':'none';
+  const box=$('ovB');box.innerHTML='';
+  for(const [label,fn,main] of buttons){
+    const e=document.createElement('button');e.textContent=label;if(main)e.className='main';
+    e.onclick=()=>{ov.classList.remove('on');stage.focus();audioOn();fn()};box.appendChild(e);
+  }
+  ov.classList.add('on');
+}
+function openMenu(title){
+  const g=$('grid');g.innerHTML='';
+  LEVELS.forEach((L,i)=>{
+    const b=document.createElement('button'),r=save.best[i];
+    b.innerHTML=(i+1)+'<small>'+(r?(r.s?'◎':'')+(r.t?'⟲':''):'')+'</small>';
+    b.title=L.n;b.disabled=!DEBUG&&i>=save.unlocked;
+    b.className=(r?'done ':'')+(i===li&&tut===null?'cur':'');
+    b.onclick=()=>{ov.classList.remove('on');loadLevel(i);stage.focus()};
+    g.appendChild(b);
+  });
+  showScreen(typeof title==='string'?title:'NIVELES','',[['Tutorial',()=>loadTutorial(0)],['Volver',()=>{}]],true);
+}
+function closeMenu(){ov.classList.remove('on');stage.focus()}
+function toggleMute(){save.mute=!save.mute;persist();hud()}
+$('bR').onclick=e=>{audioOn();ov.classList.remove('on');restart();e.target.blur()};
+$('bL').onclick=e=>{openMenu();e.target.blur()};
+$('bM').onclick=e=>{audioOn();toggleMute();e.target.blur()};
+
+// ───────── Escalado dentro de iframe ─────────
+function resize(){
+  const r=stage.getBoundingClientRect(),k=Math.max(.1,Math.min(r.width/W,r.height/H)),d=Math.min(2,devicePixelRatio||1);
+  cv.style.width=W*k+'px';cv.style.height=H*k+'px';
+  cv.width=Math.round(W*k*d);cv.height=Math.round(H*k*d);
+}
+addEventListener('resize',resize);
+if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);
+
+if(matchMedia('(max-width:560px)').matches)$('help').textContent='Arrastra y suelta · Toca en vuelo: pulso';
+loadLevel(Math.min(19,save.last|0));resize();requestAnimationFrame(frame);
+// Pantalla de inicio (con #debug se entra directo al nivel)
+if(!DEBUG)showScreen('PULSE DUNK','Lanza, y en pleno vuelo corrige con un Pulso.',[
+  ['Tutorial',()=>loadTutorial(0),save.unlocked<2],
+  [save.unlocked<2?'Empezar nivel 1':'Continuar · nivel '+(li+1),()=>loadLevel(li),save.unlocked>1],
+  ['Niveles',()=>openMenu()]]);
+</script>
+</body>
+</html>
