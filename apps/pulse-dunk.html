@@ -40,8 +40,8 @@ footer{padding:5px 10px;border-top:1px solid var(--line);color:var(--mut);font-s
 <body>
 <header>
   <div class="stat"><small>Nivel</small><b id="hLv">1/20</b></div>
-  <div class="stat"><small>Tiros</small><b id="hSh">2</b></div>
-  <div class="stat"><small>Canastas</small><b id="hGo">0/1</b></div>
+  <div class="stat"><small>Fallos</small><b id="hFa">0</b></div>
+  <div class="stat"><small>Récord</small><b id="hRe">—</b></div>
   <div class="stat"><small>Pulsos</small><b id="hPu" style="color:var(--cy)">1</b></div>
   <div class="stat"><small>Racha</small><b id="hSt">0</b></div>
   <span class="sp"></span>
@@ -72,31 +72,31 @@ const col=(x,y,n,w=24,h=40)=>Array.from({length:n},(_,i)=>[x,y+i*h,w,h-3]);
 const row=(x,y,n,w=40,h=22)=>Array.from({length:n},(_,i)=>[x+i*w,y,w-3,h]);
 const LEVELS=[
  // 1-3 · Onboarding
- {n:'Primer tiro',s:[150,480],h:{x:520,y:330,w:78},shots:2,msg:'Arrastra hacia atrás y suelta'},
- {n:'El pulso',s:[120,490],h:{x:610,y:270,w:74},shots:2,msg:'En vuelo, toca o pulsa Espacio: PULSO'},
- {n:'Más lejos',s:[100,500],h:{x:690,y:250,w:70,board:1},shots:2},
+ {n:'Primer tiro',s:[150,480],h:{x:520,y:330,w:78},msg:'Arrastra hacia atrás y suelta'},
+ {n:'El pulso',s:[120,490],h:{x:610,y:270,w:74},msg:'En vuelo, toca o pulsa Espacio: PULSO'},
+ {n:'Más lejos',s:[100,500],h:{x:690,y:250,w:70,board:1}},
  // 4-6 · Paredes y rebotes
- {n:'El muro',s:[120,490],h:{x:620,y:330,w:70},shots:3,walls:[[390,600,390,350]],panels:[[690,110,780,200]],msg:'Rebota y encesta: TRICKSHOT'},
- {n:'Bajo el dintel',s:[110,490],h:{x:640,y:370,w:74},shots:3,walls:[[420,0,420,190]],panels:[[300,110,390,70]]},
- {n:'Banda',s:[430,500],h:{x:150,y:260,w:68,board:-1},shots:3,walls:[[250,340,330,390]],panels:[[770,170,730,370]]},
+ {n:'El muro',s:[120,490],h:{x:620,y:330,w:70},walls:[[390,600,390,350]],panels:[[690,110,780,200]],msg:'Rebota y encesta: TRICKSHOT'},
+ {n:'Bajo el dintel',s:[110,490],h:{x:640,y:370,w:74},walls:[[420,0,420,190]],panels:[[300,110,390,70]]},
+ {n:'Banda',s:[430,500],h:{x:150,y:260,w:68,board:-1},walls:[[250,340,330,390]],panels:[[770,170,730,370]]},
  // 7-9 · Bloques rompibles
- {n:'Ladrillos',s:[110,480],h:{x:650,y:340,w:68},shots:3,bricks:col(470,240,6),msg:'El pulso o un golpe fuerte rompen bloques'},
- {n:'Tejado',s:[120,490],h:{x:660,y:390,w:76},shots:3,bricks:row(560,260,3)},
- {n:'Jaula',s:[110,480],h:{x:700,y:390,w:76},shots:4,bricks:col(480,160,8),walls:[[480,0,480,155],[480,480,480,600]]},
+ {n:'Ladrillos',s:[110,480],h:{x:650,y:340,w:68},bricks:col(470,240,6),msg:'El pulso o un golpe fuerte rompen bloques'},
+ {n:'Tejado',s:[120,490],h:{x:660,y:390,w:76},bricks:row(560,260,3)},
+ {n:'Jaula',s:[110,480],h:{x:700,y:390,w:76},bricks:col(480,160,8),walls:[[480,0,480,155],[480,480,480,600]]},
  // 10-13 · Aro móvil y obstáculos dinámicos
- {n:'Vaivén',s:[120,490],h:{x:590,y:300,w:68,mx:110,T:4.2},shots:3,msg:'El aro se mueve: elige el momento'},
- {n:'Ascensor',s:[110,500],h:{x:650,y:290,w:66,my:110,T:3.8},shots:3,walls:[[390,600,390,440]]},
- {n:'Compuerta',s:[120,480],h:{x:650,y:320,w:66},shots:3,shields:[{x:450,y:250,w:22,h:120,my:130,T:3.6}],msg:'El pulso aparta los escudos metálicos'},
- {n:'Péndulo',s:[110,500],h:{x:590,y:130,w:66,pend:170,T:4.4},shots:3,shields:[{x:330,y:150,w:100,h:18,mx:90,T:3.2}]},
+ {n:'Vaivén',s:[120,490],h:{x:590,y:300,w:68,mx:110,T:4.2},msg:'El aro se mueve: elige el momento'},
+ {n:'Ascensor',s:[110,500],h:{x:650,y:290,w:66,my:110,T:3.8},walls:[[390,600,390,440]]},
+ {n:'Compuerta',s:[120,480],h:{x:650,y:320,w:66},shields:[{x:450,y:250,w:22,h:120,my:130,T:3.6}],msg:'El pulso aparta los escudos metálicos'},
+ {n:'Péndulo',s:[110,500],h:{x:590,y:130,w:66,pend:170,T:4.4},shields:[{x:330,y:150,w:100,h:18,mx:90,T:3.2}]},
  // 14-16 · Viento, anti-pulso y orbes
- {n:'Corriente',s:[110,500],h:{x:680,y:220,w:64},shots:3,walls:[[380,600,380,330]],wind:[{x:290,y:80,w:200,h:380,ax:0,ay:-520}],orbs:[[520,170]],msg:'El viento curva la bola · los orbes recargan'},
- {n:'Zona muda',s:[110,480],h:{x:660,y:340,w:64},shots:3,bricks:col(430,250,5),nop:[{x:530,y:120,w:230,h:300}],orbs:[[330,230]],msg:'En la zona roja no hay pulso'},
- {n:'Contraviento',s:[100,490],h:{x:670,y:290,w:64,board:1},shots:4,wind:[{x:300,y:0,w:220,h:600,ax:-380,ay:0}],orbs:[[290,240],[540,180]],walls:[[410,600,410,440]]},
+ {n:'Corriente',s:[110,500],h:{x:680,y:220,w:64},walls:[[380,600,380,330]],wind:[{x:290,y:80,w:200,h:380,ax:0,ay:-520}],orbs:[[520,170]],msg:'El viento curva la bola · los orbes recargan'},
+ {n:'Zona muda',s:[110,480],h:{x:660,y:340,w:64},bricks:col(430,250,5),nop:[{x:530,y:120,w:230,h:300}],orbs:[[330,230]],msg:'En la zona roja no hay pulso'},
+ {n:'Contraviento',s:[100,490],h:{x:670,y:290,w:64,board:1},wind:[{x:300,y:0,w:220,h:600,ax:-380,ay:0}],orbs:[[290,240],[540,180]],walls:[[410,600,410,440]]},
  // 17-20 · Maestría
- {n:'Atajo',s:[110,490],h:{x:680,y:280,w:72},shots:3,walls:[[430,0,430,600]],portals:[[330,380],[500,480],-70],msg:'Muro total: entra por el portal y dosifica la fuerza'},
- {n:'Cuenta atrás',s:[120,500],h:{x:620,y:280,w:62,mx:100,T:3.6},shots:3,timer:6,bricks:row(400,330,3),walls:[[400,600,400,460]],msg:'Lanza antes de que se agote el tiempo'},
- {n:'Sala de espejos',s:[110,480],h:{x:670,y:370,w:74},shots:4,panels:[[250,60,550,60],[780,200,780,420]],walls:[[620,240,720,240]],shields:[{x:440,y:300,w:20,h:110,my:110,T:3.4}],nop:[{x:580,y:250,w:180,h:220}],orbs:[[330,200]]},
- {n:'Pulse Dunk',s:[110,500],h:{x:660,y:300,w:68,my:70,T:4},shots:5,goal:2,timer:9,walls:[[420,0,420,600]],portals:[[330,380],[500,480],-70],bricks:col(560,370,4),wind:[{x:470,y:0,w:110,h:200,ax:0,ay:250}],orbs:[[260,250]],msg:'Final: dos canastas por el portal'}
+ {n:'Atajo',s:[110,490],h:{x:680,y:280,w:72},walls:[[430,0,430,600]],portals:[[330,380],[500,480],-70],msg:'Muro total: entra por el portal y dosifica la fuerza'},
+ {n:'Cuenta atrás',s:[120,500],h:{x:620,y:280,w:62,mx:100,T:3.6},timer:6,bricks:row(400,330,3),walls:[[400,600,400,460]],msg:'Lanza antes de que se agote el tiempo'},
+ {n:'Sala de espejos',s:[110,480],h:{x:670,y:370,w:74},panels:[[250,60,550,60],[780,200,780,420]],walls:[[620,240,720,240]],shields:[{x:440,y:300,w:20,h:110,my:110,T:3.4}],nop:[{x:580,y:250,w:180,h:220}],orbs:[[330,200]]},
+ {n:'Pulse Dunk',s:[110,500],h:{x:660,y:300,w:68,my:70,T:4},timer:9,walls:[[420,0,420,600]],portals:[[330,380],[500,480],-70],bricks:col(560,370,4),wind:[{x:470,y:0,w:110,h:200,ax:0,ay:250}],orbs:[[260,250]],msg:'Final: encesta a través del portal'}
 ];
 
 // ───────── Tutorial guiado: lanzamiento fijo (ángulo º, fuerza) y pulso en un paso exacto ─────────
@@ -237,11 +237,19 @@ function stepBall(w,b,ev){
 /*CORE-END*/
 
 // ───────── Guardado (tolera iframes sin acceso a localStorage) ─────────
-const KEY='amark.pulsedunk.v1';
-let save={unlocked:1,best:{},mute:false,last:0};
-try{Object.assign(save,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
-const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
 const DEBUG=location.hash==='#debug';
+// #debug usa su propia clave: probar niveles no toca el récord real
+const KEY='amark.pulsedunk.v1'+(DEBUG?'.debug':'');
+// fails: fallos de la partida · cleared: niveles superados en la partida
+// finished: partida completada · record: menos fallos en completar los 20 (null = sin récord)
+const freshRun=()=>({unlocked:1,last:0,fails:0,cleared:[],finished:false});
+let save={...freshRun(),best:{},mute:false,record:null};
+// Si el sandbox bloquea localStorage, todo sigue funcionando en memoria
+try{Object.assign(save,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+if(!Array.isArray(save.cleared))save.cleared=[];
+if(!Number.isInteger(save.fails)||save.fails<0)save.fails=0;
+if(!Number.isInteger(save.record)||save.record<0)save.record=null;
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
 
 // ───────── Audio sintetizado (Web Audio API) ─────────
 let AC=null;
@@ -285,17 +293,25 @@ const SFX={
 // ───────── Estado de partida ─────────
 const $=id=>document.getElementById(id);
 const cv=$('c'),ctx=cv.getContext('2d'),stage=$('stage'),ov=$('ov');
-let li=0,world,ball=null,shots,made,streak=0,aim={a:-Math.PI/4,p:700},drag=null,mouse={x:600,y:200,has:false};
+let li=0,world,ball=null,streak=0,aim={a:-Math.PI/4,p:700},drag=null,mouse={x:600,y:200,has:false};
 let phase='aim',wait=0,after=null,hitstop=0,shake=0,banner=null,aimClock=0,net=[];
 let parts=[],waves=[],trail=[];
 let tut=null,aligned=false,guide=[];
 const keys={};
 
-function restart(){if(tut!==null)return loadTutorial(tut);if(phase==='fly')streak=0;loadLevel(li)}
+// Un fallo = lanzamiento (o reloj agotado) que termina sin canasta. El tutorial no cuenta.
+function addFail(){
+  streak=0;
+  if(tut===null){save.fails++;persist()}
+}
+// Abandonar una bola en el aire (reiniciar o cambiar de nivel) también es fallo
+function abandon(){if(phase==='fly'&&tut===null){addFail();phase='wait'}}
+function restart(){if(tut!==null)return loadTutorial(tut);loadLevel(li)}
 function tip(t){const e=$('tip');e.textContent=t||'';e.style.display=t?'block':'none'}
 function loadTutorial(k){
+  abandon();
   const T=TUTS[k];tut=k;
-  world=makeWorld(T);ball=null;shots=1;made=0;phase='aim';after=null;drag=null;hitstop=0;aligned=false;
+  world=makeWorld(T);ball=null;phase='aim';after=null;drag=null;hitstop=0;aligned=false;
   parts=[];waves=[];trail=[];banner=null;aim={a:-Math.PI*.18,p:450};
   // trayectoria guía: simulación del tiro fijo sin pulso
   const w=makeWorld(T),b=makeBall(T,Math.cos(T.shot[0]*Math.PI/180)*T.shot[1],Math.sin(T.shot[0]*Math.PI/180)*T.shot[1]);
@@ -314,16 +330,16 @@ function guidedPulse(){
   pulse(world,ball,P.x,P.y,onEvent);
 }
 function loadLevel(i){
-  tut=null;li=i;tip('');const L=LEVELS[i];
-  world=makeWorld(i);ball=null;shots=L.shots;made=0;phase='aim';after=null;drag=null;hitstop=0;
+  abandon();tut=null;li=i;tip('');const L=LEVELS[i];
+  world=makeWorld(i);ball=null;phase='aim';after=null;drag=null;hitstop=0;
   parts=[];waves=[];trail=[];aimClock=0;
   aim={a:L.h.x<L.s[0]?-Math.PI*.68:-Math.PI*.32,p:700};
   banner=L.msg?{text:L.msg,t:3.5,c:'#35e0ff'}:{text:L.n,t:1.4,c:'#f2efe6'};
   initNet();save.last=i;persist();hud();
 }
 function hud(){
-  $('hLv').textContent=tut===null?(li+1)+'/20':'T'+(tut+1)+'/3';$('hSh').textContent=tut===null?shots:'∞';
-  $('hGo').textContent=made+'/'+(world.L.goal||1);
+  $('hLv').textContent=tut===null?(li+1)+'/20':'T'+(tut+1)+'/3';$('hFa').textContent=save.fails;
+  $('hRe').textContent=save.record===null?'—':save.record;
   const c=ball?ball.charge:1;$('hPu').textContent=c?'●'.repeat(c)+' '+c:'0';$('hSt').textContent=streak;
   $('bM').textContent=save.mute?'✕♪':'♪';
 }
@@ -331,7 +347,7 @@ function shoot(){
   if(phase!=='aim')return;
   if(tut!==null){snap();if(!aligned){banner={text:'Alinea con la guía',t:1,c:'#ff4d6d'};SFX.fizzle();return}}
   ball=makeBall(world.L,Math.cos(aim.a)*aim.p,Math.sin(aim.a)*aim.p);
-  ball.n=0;shots--;phase='fly';trail=[];if(tut!==null)tip('');SFX.shot();hud();
+  ball.n=0;phase='fly';trail=[];if(tut!==null)tip('');SFX.shot();hud();
 }
 function doPulse(tx,ty){
   if(phase==='tpause'){ // solo se acepta el objetivo marcado (o Espacio)
@@ -366,7 +382,7 @@ function onEvent(type,x,y,v){
 }
 function score(){
   const L=world.L,swish=!ball.touched,trick=ball.banked;
-  made++;if(tut===null)streak++;phase='wait';
+  if(tut===null)streak++;phase='wait';
   SFX.score(Math.max(1,streak),swish);hitstop=.05;shake=swish?7:4;
   const h=hoopAt(L.h,world.t);burst(h.x,h.y,'#ffb02e',swish?50:24,380);
   if(swish)burst(h.x,h.y,'#35e0ff',30,300);
@@ -378,20 +394,53 @@ function score(){
       [['Empezar Nivel 1',()=>loadLevel(0),true],['Repetir tutorial',()=>loadTutorial(0)],['Niveles',()=>openMenu()]])}};
     hud();return;
   }
-  if(made>=(L.goal||1)){
-    const b=save.best[li]||{};save.best[li]={s:b.s||swish,t:b.t||trick};
-    save.unlocked=Math.max(save.unlocked,Math.min(20,li+2));persist();
-    wait=1.35;after=()=>{if(li<19)loadLevel(li+1);else{loadLevel(19);openMenu('¡20/20 COMPLETADO!')}};
-  }else{wait=1;after=shots>0?nextShot:()=>loadLevel(li)}
-  hud();
+  // una sola canasta supera el nivel
+  const rec=save.best[li]||{};save.best[li]={s:rec.s||swish,t:rec.t||trick};
+  save.unlocked=Math.max(save.unlocked,Math.min(20,li+2));
+  if(!save.cleared.includes(li))save.cleared.push(li);
+  let ended=false,newRecord=false;
+  if(!save.finished&&save.cleared.length===LEVELS.length){
+    save.finished=ended=true;
+    if(save.record===null||save.fails<save.record){save.record=save.fails;newRecord=true}
+  }
+  persist();hud();
+  banner={text:'¡NIVEL '+(li+1)+' SUPERADO!',sub:tags,t:1.35,c:'#ffb02e',big:true};
+  wait=1.35;after=()=>{
+    if(ended)return endScreen(newRecord);
+    if(li<19)return loadLevel(li+1);
+    // nivel 20 superado pero quedan niveles sin superar en esta partida
+    const pend=LEVELS.map((_,i)=>i).filter(i=>!save.cleared.includes(i));
+    if(!pend.length)return openMenu();
+    loadLevel(pend[0]);
+    showScreen('NIVEL 20 SUPERADO','Te faltan '+pend.length+' niveles en esta partida para optar al récord.',
+      [['Jugar nivel '+(pend[0]+1),()=>{},true],['Niveles',()=>openMenu()]]);
+  };
 }
 function miss(){
   if(tut!==null){loadTutorial(tut);return}
-  phase='wait';streak=0;SFX.miss();hud();
-  if(shots>0){banner={text:'Casi',t:.6,c:'#8b90a3'};wait=.25;after=nextShot}
-  else{banner={text:'Otra vez',t:.8,c:'#ff4d6d'};wait=.55;after=()=>{loadLevel(li);banner=null}}
+  phase='wait';addFail();SFX.miss();hud();
+  banner={text:'Fallo',t:.6,c:'#8b90a3'};wait=.25;after=nextShot;
 }
 function nextShot(){ball=null;trail=[];phase='aim';aimClock=0;hud()}
+
+// ───────── Resumen y reinicio de progreso ─────────
+const summary=()=>'Superados: '+save.cleared.length+'/20 · Fallos: '+save.fails+' · Récord: '+(save.record===null?'—':save.record+(save.record===1?' fallo':' fallos'));
+function endScreen(isRecord){
+  loadLevel(0);
+  showScreen('¡CAMPAÑA COMPLETADA!',(isRecord?'★ NUEVO RÉCORD ★ ':'')+summary(),
+    [['Nueva partida',()=>newRun(),true],['Niveles',()=>openMenu()]]);
+}
+function newRun(wipe){
+  abandon();
+  Object.assign(save,freshRun());
+  if(wipe){save.record=null;save.best={}}
+  streak=0;phase='aim';persist();loadLevel(0);
+}
+// Confirmación propia: confirm() no funciona en un iframe con sandbox
+function resetScreen(){
+  showScreen('REINICIAR','Nueva partida: vuelve al nivel 1 con 0 fallos y conserva el récord. Borrar todo elimina también el récord y las marcas.',
+    [['Nueva partida',()=>newRun(),true],['Borrar todo',()=>newRun(true)],['Cancelar',()=>openMenu()]]);
+}
 
 // ───────── Red (cuerdas verlet simplificadas) ─────────
 function initNet(){const h=hoopAt(world.L.h,0);net=Array.from({length:15},(_,i)=>{const[x,y]=netRest(i,h);return{x,y,vx:0,vy:0}})}
@@ -425,7 +474,7 @@ function update(dt){
     aim.p=Math.max(250,Math.min(VMAX,aim.p+(k('ArrowUp','KeyW')-k('ArrowDown','KeyS'))*dt*320));
     snap();
     const T=world.L.timer;
-    if(T){aimClock+=dt;if(aimClock>T){shots--;ball=null;drag=null;miss()}}
+    if(T){aimClock+=dt;if(aimClock>T){ball=null;drag=null;miss()}}
   }
   acc+=dt;
   if(phase==='tpause')acc=0; // mundo congelado
@@ -584,7 +633,8 @@ function draw(){
   ctx.globalAlpha=1;
   if(banner){
     ctx.globalAlpha=Math.min(1,banner.t*3);
-    text(banner.text,W/2,banner.big?105:44,banner.big?44:20,banner.c);
+    text(banner.text,W/2,banner.big?105:44,banner.big?40:20,banner.c);
+    if(banner.sub)text(banner.sub,W/2,147,22,'#35e0ff');
     ctx.globalAlpha=1;
   }
 }
@@ -656,11 +706,12 @@ function openMenu(title){
     const b=document.createElement('button'),r=save.best[i];
     b.innerHTML=(i+1)+'<small>'+(r?(r.s?'◎':'')+(r.t?'⟲':''):'')+'</small>';
     b.title=L.n;b.disabled=!DEBUG&&i>=save.unlocked;
-    b.className=(r?'done ':'')+(i===li&&tut===null?'cur':'');
+    b.className=(save.cleared.includes(i)?'done ':'')+(i===li&&tut===null?'cur':'');
     b.onclick=()=>{ov.classList.remove('on');loadLevel(i);stage.focus()};
     g.appendChild(b);
   });
-  showScreen(typeof title==='string'?title:'NIVELES','',[['Tutorial',()=>loadTutorial(0)],['Volver',()=>{}]],true);
+  showScreen(typeof title==='string'?title:'NIVELES','1 canasta supera el nivel. '+summary(),
+    [['Volver',()=>{}],['Tutorial',()=>loadTutorial(0)],['Reiniciar progreso…',()=>resetScreen()]],true);
 }
 function closeMenu(){ov.classList.remove('on');stage.focus()}
 function toggleMute(){save.mute=!save.mute;persist();hud()}
@@ -680,7 +731,7 @@ if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);
 if(matchMedia('(max-width:560px)').matches)$('help').textContent='Arrastra y suelta · Toca en vuelo: pulso';
 loadLevel(Math.min(19,save.last|0));resize();requestAnimationFrame(frame);
 // Pantalla de inicio (con #debug se entra directo al nivel)
-if(!DEBUG)showScreen('PULSE DUNK','Lanza, y en pleno vuelo corrige con un Pulso.',[
+if(!DEBUG)showScreen('PULSE DUNK','1 canasta supera cada nivel. Tiros ilimitados: el reto es fallar lo menos posible. '+summary(),[
   ['Tutorial',()=>loadTutorial(0),save.unlocked<2],
   [save.unlocked<2?'Empezar nivel 1':'Continuar · nivel '+(li+1),()=>loadLevel(li),save.unlocked>1],
   ['Niveles',()=>openMenu()]]);
